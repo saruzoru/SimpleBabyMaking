@@ -186,7 +186,7 @@ namespace SBM::Menu
 
             Section("Children");
             Slider("Days until they grow up", s.growthDays, Limits::kGrowthDays, "%.0f");
-            constexpr const char* rules[] = { "Either parent", "Mother", "Father", "Khajiit and Argonian first" };
+            constexpr const char* rules[] = { "Either parent", "Mother only (lore)", "Father", "Khajiit and Argonian first" };
             Combo("Race", s.raceRule, rules, 4);
             Check("No pregnancy if there are no children of that race", s.blockMissingRace);
         }

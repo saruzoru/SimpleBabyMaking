@@ -89,29 +89,27 @@ namespace SBM::Appearance
             auto* nord = RE::TESForm::LookupByID<RE::TESRace>(0x02C65B);
             g_rs = nord && nord->skeletonModels[0].GetModel() &&
                    Lower(nord->skeletonModels[0].GetModel()).find("ranaline\\") != std::string::npos;
-            std::array<std::string, 2> skeletons;
-            for (std::size_t i = 0; g_rs && i < skeletons.size(); ++i) {
+            std::array<std::string, 2> tailSkeletons;
+            for (std::size_t i = 0; g_rs && i < tailSkeletons.size(); ++i) {
                 const std::string model = nord->skeletonModels[i].GetModel() ? nord->skeletonModels[i].GetModel() : "";
-                skeletons[i] = SkeletonWithTail(model);
-                SKSE::log::info("Tail bones in {}: {}", model, skeletons[i].empty() ? "not added, the tail stays still" : "ready");
+                tailSkeletons[i] = SkeletonWithTail(model);
+                SKSE::log::info("Tail bones in {}: {}", model, tailSkeletons[i].empty() ? "not added, the tail stays still" : "ready");
             }
-            constexpr std::array<std::pair<RE::FormID, RE::FormID>, 2> kOwn{ { { Esp::kKhajiitRaceChild, Esp::kSkinKhajiitChildRS },
-                { Esp::kArgonianRaceChild, Esp::kSkinArgonianChildRS } } };
-            for (const auto& [raceId, skinId] : kOwn) {
-                auto* race = dh->LookupForm<RE::TESRace>(raceId, Esp::kPlugin);
-                auto* skin = dh->LookupForm<RE::TESObjectARMO>(skinId, Esp::kPlugin);
+            for (const auto& entry : Esp::kOwnRaces) {
+                auto* race = dh->LookupForm<RE::TESRace>(entry.race, Esp::kPlugin);
+                auto* skin = dh->LookupForm<RE::TESObjectARMO>(entry.skinRS, Esp::kPlugin);
                 if (!race || !skin) {
-                    SKSE::log::error("Child race {:03X} is missing in {}", raceId, Esp::kPlugin);
+                    SKSE::log::error("Child race {:03X} is missing in {}", entry.race, Esp::kPlugin);
                     continue;
                 }
                 if (g_rs) {
-                    for (std::size_t i = 0; i < skeletons.size(); ++i) {
+                    for (std::size_t i = 0; i < tailSkeletons.size(); ++i) {
                         race->data.height[i] = nord->data.height[i];
-                        if (skeletons[i].empty()) {
+                        if (!entry.hasTail || tailSkeletons[i].empty()) {
                             race->skeletonModels[i].SetModel(nord->skeletonModels[i].GetModel());
                             continue;
                         }
-                        race->skeletonModels[i].SetModel(skeletons[i].c_str());
+                        race->skeletonModels[i].SetModel(tailSkeletons[i].c_str());
                         for (auto* addon : skin->armorAddons) {
                             std::string path = addon && addon->bipedModels[i].GetModel() ? addon->bipedModels[i].GetModel() : "";
                             if (const auto at = path.find("ChildTailRS"); at != std::string::npos) {
@@ -123,20 +121,30 @@ namespace SBM::Appearance
                     race->skin = skin;
                 }
 
-                g_childRaceByKey.insert_or_assign(raceId == Esp::kKhajiitRaceChild ? "khajiit" : "argonian", race);
+                g_childRaceByKey.insert_or_assign(entry.key, race);
             }
-            SKSE::log::info("Khajiit and Argonian children fit {}", g_rs ? "RS Children" : "the vanilla children");
+            SKSE::log::info("Built-in child races fit {}", g_rs ? "RS Children" : "the vanilla children");
         }
 
-        bool WrongSet(const RE::TESNPC* a_npc)
+        std::uint32_t InactiveTwinLocal(const RE::TESNPC* a_npc)
         {
-            const auto* file = a_npc->GetFile(0);
+            const auto* file = a_npc ? a_npc->GetFile(0) : nullptr;
             if (!file || _stricmp(file->fileName, Esp::kPlugin) != 0) {
-                return false;
+                return 0;
             }
             const auto id = a_npc->GetLocalFormID();
-            return id >= Esp::kDonorVanKhajiitF1 && id <= Esp::kDonorRSArgonianM2 && ((id & 4) != 0) != g_rs;
+            for (const auto& pair : Esp::kDonorPairs) {
+                if (g_rs && id == pair.van) {
+                    return pair.rs;
+                }
+                if (!g_rs && id == pair.rs) {
+                    return pair.van;
+                }
+            }
+            return 0;
         }
+
+        bool WrongSet(const RE::TESNPC* a_npc) { return InactiveTwinLocal(a_npc) != 0; }
 
         RE::Color SkinOf(const RE::TESNPC* npc)
         {
@@ -282,12 +290,12 @@ namespace SBM::Appearance
         if (!npc || !npc->race) {
             return 0;
         }
-        if (!WrongSet(npc)) {
+        const auto twinLocal = InactiveTwinLocal(npc);
+        if (!twinLocal) {
             return a_donor;
         }
-
-        const auto* twin = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESNPC>(npc->GetLocalFormID() ^ 4, Esp::kPlugin);
-        return twin ? twin->GetFormID() : 0;
+        const auto* twin = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESNPC>(twinLocal, Esp::kPlugin);
+        return (twin && twin->race == npc->race && twin->GetSex() == npc->GetSex()) ? twin->GetFormID() : 0;
     }
 
     Look Roll(const RE::TESRace* a_childRace, bool a_female, Parent a_mother, Parent a_father, std::mt19937& a_rng, RE::FormID a_not)

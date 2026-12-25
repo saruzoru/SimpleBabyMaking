@@ -929,8 +929,9 @@ namespace SBM::Core
                 const auto                old = c.childRace;
                 std::array<Appearance::Parent, 2> parents{ ParentOf(c.mother, c.motherBase), ParentOf(c.father) };
 
+                const auto rule = static_cast<RaceRule>(GetSettings().raceRule.load());
                 const bool mother = Appearance::IsBeast(parents[0].race), father = Appearance::IsBeast(parents[1].race);
-                if (mother != father ? father : static_cast<RaceRule>(GetSettings().raceRule.load()) == RaceRule::kFather) {
+                if (rule == RaceRule::kBeast && mother != father ? father : rule == RaceRule::kFather) {
                     std::swap(parents[0], parents[1]);
                 }
                 for (const auto& parent : parents) {
